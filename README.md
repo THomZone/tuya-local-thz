@@ -1,7 +1,17 @@
 ![logo](custom_components/tuya_local/brand/icon.svg) 
 
-Please report any [issues](https://github.com/make-all/tuya-local/issues) and feel free to raise [pull requests](https://github.com/make-all/tuya-local/pulls).
-[Many others](https://github.com/make-all/tuya-local/blob/main/ACKNOWLEDGEMENTS.md) have contributed their help already.
+# Tuya Local THZ
+
+This independent fork of [Tuya Local](https://github.com/make-all/tuya-local) packages device profiles that need to survive Home Assistant Marketplace updates. It keeps the `tuya_local` integration domain and the existing profile and entity identifiers.
+
+- **Deerma DEM-F955W** adds support for local humidity and temperature readings, mist levels, operating modes, timers, sterilization, and fault reporting.
+- **Thermex IF-series** keeps the upstream water heater and diagnostics and adds separate Power and Heating mode controls.
+
+THZ releases build on stable upstream versions. The release notes identify the upstream tag, and the final number in a THZ tag identifies the THZ revision, for example `2026.11.2.1` for the first build based on `2026.11.2`.
+
+Add `THomZone/tuya-local-thz` as a custom integration repository in Home Assistant Marketplace. If the upstream repository already owns the same integration in Marketplace, back up Home Assistant and transfer the repository registration before installing this fork. Keep the existing device configuration entries so Home Assistant can reuse the device and entity records.
+
+The upstream project and its [contributors](ACKNOWLEDGEMENTS.md) provide the integration code and documentation. See [LICENSE.md](LICENSE.md) for the MIT license. The usage documentation below follows the upstream project.
 
 This is a Home Assistant integration to support devices running Tuya
 firmware without going via the Tuya cloud.  Devices are supported
@@ -36,7 +46,7 @@ follow the [instructions for adding a custom
 repository](https://www.home-assistant.io/integrations/marketplace/#custom-repositories) and then
 the integration will be available to install like any other.
 
-[![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration)
+[![Open Tuya Local THZ in Home Assistant Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=THomZone&repository=tuya-local-thz&category=integration)
 
 ## Configuration
 
@@ -125,7 +135,7 @@ Assistant.
 
 ## Device support
 
-A list of currently supported devices can be found in the [DEVICES.md](https://github.com/make-all/tuya-local/blob/main/DEVICES.md) file.
+A list of currently supported devices can be found in [DEVICES.md](DEVICES.md).
 
 Note that devices sometimes get firmware upgrades, or incompatible
 versions are sold under the same model name, so it is possible that
