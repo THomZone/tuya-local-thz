@@ -58,3 +58,26 @@ entities:
       - id: 106
         type: bitfield
         name: fault_code
+  - entity: switch
+    name: Power
+    icon: mdi:power
+    dps:
+      - id: 101
+        type: boolean
+        name: switch
+  - entity: select
+    name: Heating mode
+    icon: mdi:water-boiler
+    dps:
+      - id: 105
+        type: string
+        name: option
+        mapping:
+          - dps_val: "1"
+            value: Turbo
+          - dps_val: "2"
+            value: Optimal
+          - dps_val: "3"
+            value: Economy
+          - dps_val: "4"
+            value: No Frost
