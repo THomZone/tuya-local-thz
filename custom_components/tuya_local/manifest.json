@@ -1,13 +1,13 @@
 {
     "domain": "tuya_local",
-    "name": "Tuya Local",
+    "name": "Tuya Local THZ",
     "categories": ["hubs_protocols.wireless_protocols"],
     "codeowners": [
-        "@make-all"
+        "@THomZone"
     ],
     "config_flow": true,
     "dependencies": [],
-    "documentation": "https://github.com/make-all/tuya-local",
+    "documentation": "https://github.com/THomZone/tuya-local-thz",
     "integration_type": "device",
     "iot_class": "local_push",
     "issue_tracker": "https://github.com/make-all/tuya-local/issues",
@@ -19,5 +19,5 @@
         "tinytuya==1.21.2",
         "tuya-device-sharing-sdk~=0.2.15"
     ],
-    "version": "2026.11.2"
+    "version": "2026.11.2.1"
 }
