@@ -1,0 +1,170 @@
+name: Build Tuya Local THZ
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      validate_only:
+        description: Validate without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tuya-local-thz-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'THomZone/tuya-local-thz' && github.ref == 'refs/heads/thz'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      publish: ${{ steps.select.outputs.publish }}
+      tag: ${{ steps.select.outputs.tag }}
+      upstream: ${{ steps.select.outputs.upstream }}
+      commit: ${{ steps.package.outputs.commit }}
+    steps:
+      - name: Select a stable upstream release
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
+        run: |
+          upstream=$(gh api repos/make-all/tuya-local/releases/latest --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          [[ "$upstream" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,6}$ ]]
+          [[ "$latest" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]
+          newer=$(python3 -c 'import sys; v = lambda s: tuple(map(int, s.split("."))); print(str(v(sys.argv[1]) > v(sys.argv[2])[:3]).lower())' "$upstream" "$latest")
+          if [[ "$VALIDATE_ONLY" != true && "$newer" != true ]]; then
+            echo "Up to date. Latest upstream is $upstream and latest THZ is $latest." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          annotated=$(gh api "repos/make-all/tuya-local/git/ref/tags/$upstream" --jq 'select(.object.type == "tag") | .object.sha')
+          [[ "$annotated" =~ ^[0-9a-f]{40}$ ]]
+          verified=$(gh api "repos/make-all/tuya-local/git/tags/$annotated")
+          commit=$(jq -er --arg tag "$upstream" 'select(.tag == $tag and .verification.verified == true and .object.type == "commit") | .object.sha' <<< "$verified")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          publish=false
+          if [[ "$VALIDATE_ONLY" != true ]]; then publish=true; fi
+          printf 'upstream=%s\nannotated=%s\ncommit=%s\ntag=%s\npublish=%s\n' \
+            "$upstream" "$annotated" "$commit" "$upstream.1" "$publish" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.select.outputs.tag != ''
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: steps.select.outputs.tag != ''
+        with:
+          enable-cache: false
+
+      - name: Assemble verified upstream and THZ profiles
+        if: steps.select.outputs.tag != ''
+        env:
+          UPSTREAM: ${{ steps.select.outputs.upstream }}
+          UPSTREAM_TAG_SHA: ${{ steps.select.outputs.annotated }}
+          UPSTREAM_COMMIT: ${{ steps.select.outputs.commit }}
+          THZ_TAG: ${{ steps.select.outputs.tag }}
+        run: |
+          candidate="$RUNNER_TEMP/thz-candidate"
+          git init "$candidate"
+          git -C "$candidate" fetch --no-tags https://github.com/make-all/tuya-local.git "refs/tags/$UPSTREAM:refs/tags/base"
+          test "$(git -C "$candidate" rev-parse refs/tags/base)" = "$UPSTREAM_TAG_SHA"
+          test "$(git -C "$candidate" rev-parse 'refs/tags/base^{commit}')" = "$UPSTREAM_COMMIT"
+          git -C "$candidate" switch --create thz-release "$UPSTREAM_COMMIT"
+          # A release must carry the fork's current workflows to use GITHUB_TOKEN.
+          git -C "$candidate" rm -r --ignore-unmatch -- .github/workflows
+          git archive "$GITHUB_SHA" .github/workflows scripts/prepare_thz_release.py | tar -xf - -C "$candidate"
+          uv run --no-project --python 3.14 --with 'PyYAML==6.0.3' python scripts/prepare_thz_release.py "$GITHUB_WORKSPACE" "$candidate" "$UPSTREAM" "$THZ_TAG"
+
+      - name: Validate YAML and device configuration with upstream tests
+        if: steps.select.outputs.tag != ''
+        working-directory: ${{ runner.temp }}/thz-candidate
+        run: |
+          uv run --python 3.14 yamllint --strict \
+            custom_components/tuya_local/devices/deerma_demf955w_humidifier.yaml \
+            custom_components/tuya_local/devices/thermex_if50v_waterheater.yaml
+          uv run --python 3.14 pytest -q tests/test_device_config.py \
+            -k 'deerma_demf955w_humidifier or thermex_if50v_waterheater'
+
+      - name: Package the validated commit
+        id: package
+        if: steps.select.outputs.tag != ''
+        working-directory: ${{ runner.temp }}/thz-candidate
+        env:
+          THZ_TAG: ${{ steps.select.outputs.tag }}
+          UPSTREAM: ${{ steps.select.outputs.upstream }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- .github/workflows scripts/prepare_thz_release.py
+          git add -- README.md DEVICES.md hacs.json custom_components/tuya_local/manifest.json \
+            custom_components/tuya_local/devices/deerma_demf955w_humidifier.yaml \
+            custom_components/tuya_local/devices/thermex_if50v_waterheater.yaml
+          git diff --cached --check
+          export GIT_AUTHOR_DATE=$(git show -s --format=%cI HEAD)
+          export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
+          git commit -m "Build Tuya Local THZ $THZ_TAG from $UPSTREAM"
+          git bundle create "$RUNNER_TEMP/thz-release.bundle" refs/heads/thz-release
+          git bundle verify "$RUNNER_TEMP/thz-release.bundle"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Verified THZ $THZ_TAG from upstream $UPSTREAM. Both device configurations passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.select.outputs.publish == 'true'
+        with:
+          name: thz-tested-release
+          path: ${{ runner.temp }}/thz-release.bundle
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: thz-tested-release
+          path: ${{ runner.temp }}/thz-publication
+
+      - name: Publish the tested tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THZ_TAG: ${{ needs.build.outputs.tag }}
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
+          TESTED_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          [[ "$UPSTREAM" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,6}$ && "$THZ_TAG" == "$UPSTREAM.1" ]]
+          [[ "$TESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+          [[ "$latest" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]
+          if ! python3 -c 'import sys; v = lambda s: tuple(map(int, s.split("."))); sys.exit(v(sys.argv[1]) <= v(sys.argv[2]))' "$THZ_TAG" "$latest"; then
+            echo "Already published or superseded by $latest." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bundle="$RUNNER_TEMP/thz-publication/thz-release.bundle"
+          repo="$RUNNER_TEMP/release-objects"
+          git init --bare "$repo"
+          git -C "$repo" fetch "$bundle" refs/heads/thz-release:refs/heads/thz-release
+          test "$(git -C "$repo" rev-parse refs/heads/thz-release)" = "$TESTED_COMMIT"
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          test "$(git ls-remote --refs "$url" refs/heads/thz | cut -f1)" = "$GITHUB_SHA"
+          ref="refs/tags/$THZ_TAG"
+          existing=$(git ls-remote --refs "$url" "$ref" | cut -f1)
+          if [[ -z "$existing" ]]; then
+            git -C "$repo" -c credential.helper= -c 'credential.helper=!gh auth git-credential' push "$url" "$TESTED_COMMIT:$ref"
+          else
+            test "$existing" = "$TESTED_COMMIT"
+          fi
+          gh release create "$THZ_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "Tuya Local THZ $THZ_TAG" \
+            --notes "Based on [Tuya Local $UPSTREAM](https://github.com/make-all/tuya-local/releases/tag/$UPSTREAM). Includes the Deerma DEM-F955W profile and the Thermex IF-series Power and Heating mode controls. Both profiles passed YAML and device configuration checks."

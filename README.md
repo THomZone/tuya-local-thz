@@ -1,7 +1,27 @@
 ![logo](custom_components/tuya_local/brand/icon.svg) 
 
-Please report any [issues](https://github.com/make-all/tuya-local/issues) and feel free to raise [pull requests](https://github.com/make-all/tuya-local/pulls).
-[Many others](https://github.com/make-all/tuya-local/blob/main/ACKNOWLEDGEMENTS.md) have contributed their help already.
+<!-- THZ README -->
+
+# Tuya Local THZ
+
+This independent fork of [Tuya Local](https://github.com/make-all/tuya-local) packages device profiles that need to survive Home Assistant Marketplace updates. It keeps the `tuya_local` integration domain and the existing profile and entity identifiers.
+
+- **Deerma DEM-F955W** adds support for local humidity and temperature readings, mist levels, operating modes, timers, sterilization, and fault reporting.
+- **Thermex IF-series** keeps the upstream water heater and diagnostics and adds separate Power and Heating mode controls.
+
+THZ releases build on stable upstream versions. The release notes identify the upstream tag, and the final number in a THZ tag identifies the THZ revision, for example `2026.11.2.1` for the first build based on `2026.11.2`.
+
+Add `THomZone/tuya-local-thz` as a custom integration repository in Home Assistant Marketplace. If the upstream repository already owns the same integration in Marketplace, back up Home Assistant and transfer the repository registration before installing this fork. Keep the existing device configuration entries so Home Assistant can reuse the device and entity records.
+
+The upstream project and its [contributors](ACKNOWLEDGEMENTS.md) provide the integration code and documentation. See [LICENSE.md](LICENSE.md) for the MIT license. The usage documentation below follows the upstream project.
+
+## Release automation
+
+The **Build Tuya Local THZ** workflow checks the latest stable upstream release every six hours. It verifies the upstream tag, retains both device profiles, and runs YAML and device configuration tests before publishing. A changed config-entry schema or a conflicting device definition requires review and stops the release. A failed check leaves the previous release available in Marketplace.
+
+Use **Actions → Build Tuya Local THZ → Run workflow** to validate the current upstream release. **Validate without publishing** is enabled by default. GitHub may pause scheduled runs after 60 days without repository activity. The workflow can be re-enabled from the Actions page.
+
+<!-- /THZ README -->
 
 This is a Home Assistant integration to support devices running Tuya
 firmware without going via the Tuya cloud.  Devices are supported
@@ -36,7 +56,7 @@ follow the [instructions for adding a custom
 repository](https://www.home-assistant.io/integrations/marketplace/#custom-repositories) and then
 the integration will be available to install like any other.
 
-[![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=make-all&repository=tuya-local&category=integration)
+[![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=THomZone&repository=tuya-local-thz&category=integration)
 
 ## Configuration
 
